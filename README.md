@@ -6,6 +6,11 @@ OpenCode v2 全自动执行边界安全插件。Linux 与原生 Windows shell、
 
 1.5.0 保持现有配置和 category 名称兼容；研究和冻结验证依据见 [RESEARCH-v1.5.0.md](./RESEARCH-v1.5.0.md)。授权针对同一命令与事实报告，不把未选项的绝对概率、弱提示或批准后的随机重审当成新的拒绝理由。
 
+## 1.10.1 永久自定义授权与通知修复
+
+- **永久自定义授权**：新增 `BypassCustom` 配置项（字符串数组），效果与会话内 `/bypass custom <原文>` 相同，但对所有会话长期生效。正文原样进入审查请求和 agent 通知；`/bypass off`、`/bypass -c` 不会清除它，只能改配置。同一目录有多个实例且配置不同时，只保留双方都有的条目。
+- **通知修复**：会话所在目录的插件实例卸载又重新加载期间，会话会短暂处于“权限链无法验证”状态。旧版本在这之后会给模式其实没变的会话补发一条 `Security mode changed`（内容为 Auto mode）。现在只有 agent 确实看到过别的模式时，才会通知“已回到 Auto”。
+
 ## 1.10.0 Windows 沙箱与可信审查上下文
 
 - **范围**：Linux shell、原生 Windows PowerShell 7／cmd 和 OpenCode 内置文件工具。内置文件工具使用真实路径与权限检查，不宣称在宿主内建立 OS 沙箱。全部 codemode 工具、MCP、其他直连自定义工具不纳入这条链路。TUI 负责当前模式与授权状态展示。
@@ -56,7 +61,7 @@ OpenCode v2 全自动执行边界安全插件。Linux 与原生 Windows shell、
 
 ## 安装
 
-可在 `opencode.json` 的 `plugins` 数组引用 `opencode-v2-security@1.10.0`，或引用本地源码目录。下列目录名是本地安装的配置示例，请换为实际源码路径：
+可在 `opencode.json` 的 `plugins` 数组引用 `opencode-v2-security@1.10.1`，或引用本地源码目录。下列目录名是本地安装的配置示例，请换为实际源码路径：
 
 ```json
 {
@@ -112,6 +117,12 @@ OpenCode v2 全自动执行边界安全插件。Linux 与原生 Windows shell、
 
 ```json
 { "BypassClassifier": ["filesystem", "secret"] }
+```
+
+永久自定义授权用 `BypassCustom`，每项是一条原样转交审查器的授权正文：
+
+```json
+{ "BypassCustom": ["可以删除并重建 /home/me/project/build 下的生成文件"] }
 ```
 
 **临时豁免**——会话内 slash 命令 `/bypass [category](,[category]) ([timeout])`（服务端注册命令，参数不进模型上下文）。实现为**固定到期租约**：内存存储，arm 时刻确定绝对到期点，**活动/子代理干活绝不续期**——设 120 就是 120 秒后失效。末尾可跟一个数字作为超时秒数（如 `/bypass fs 120`）；不带超时使用默认 `bypassLeaseTtlMs`（默认 `0` 即不限时，可设为 1min–24h）；超时为 `0` 或负值（如 `/bypass fs -1`）表示永不自然过期，直到 `/bypass off`、会话删除或服务重启。非法/非数字/多余 token 原子拒绝，不改租约。单独 `/bypass 0` 仍是清空租约的兼容别名。
@@ -376,6 +387,7 @@ v1.4.0 的静态放行、RO 修复与验证方法见 [v1.4.0 研究与验证摘�
 | `supervisorEnabled` | boolean | Windows 下 `true` | 旧字段兼容保留；新 Windows 边界使用独立沙箱，不以旧 supervisor 代替隔离 |
 | `supervisorPath` | string | 包内默认 | supervisor `bash.exe` 路径 |
 | `BypassClassifier` | string[] | `[]` | 永久豁免类别列表：`filesystem`/`host`/`privilege`/`secret`/`network`/`remote`/`indirection`/`dynamic`/`sandbox`/`slow`；未知类别警告并忽略 |
+| `BypassCustom` | string[] | `[]` | 永久自定义授权正文，所有会话生效，含义同 `/bypass custom <原文>`；按原文去重，空项或非字符串项警告并忽略；会话命令无法移除 |
 | `bypassLeaseTtlMs` | number | `0`（不限时） | 临时豁免与 Bypass 模式租约的默认时长（无 timeout 时使用）；`0` 表示不自然过期；否则到期为固定时刻，活动不续期，范围 60000–86400000 |
 | `bypassPropagateToSubagents` | boolean | `true` | 子代理会话继承父会话的临时豁免 |
 | `permission` | object | 见权限层表 | 会话 r/w 能力层：`default`/`webIsRead`/`registerTool`/`subagentPermission`/`actionMap`（详见「会话权限层」） |

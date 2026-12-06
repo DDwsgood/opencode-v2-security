@@ -95,7 +95,7 @@ interface Instance {
 async function startInstance(
   sessionInfo: Record<string, { parentID?: string; directory?: string }>,
   retained: Array<Record<string, string>>,
-  options: { directory?: string; defaultPerm?: string; permanentBypass?: string[]; propagateBypass?: boolean; events?: Iterable<unknown>; mutateScope?: (scope: Scope.Closeable) => void } = {},
+  options: { directory?: string; defaultPerm?: string; permanentBypass?: string[]; permanentCustom?: string[]; propagateBypass?: boolean; events?: Iterable<unknown>; mutateScope?: (scope: Scope.Closeable) => void } = {},
 ): Promise<Instance> {
   const hooks = new Map<string, Hook>()
   const commands = new Map<string, (input: any) => Effect.Effect<unknown, unknown>>()
@@ -126,6 +126,7 @@ async function startInstance(
       dynamicReview: { jev: { enabled: false } },
       permission: { registerTool: false, ...(options.defaultPerm ? { default: options.defaultPerm } : {}) },
       BypassClassifier: options.permanentBypass ?? [],
+      ...(options.permanentCustom ? { BypassCustom: options.permanentCustom } : {}),
       bypassPropagateToSubagents: options.propagateBypass ?? true,
       reviewCommand: async (request: EffectReviewRequest) => {
         calls.push(structuredClone(request))
@@ -300,6 +301,44 @@ describe("shared security state across plugin instances", () => {
     expect((await a.status("child")).mode).toBe("readonly")
     await startInstance(records, retained, { directory: outside })
     expect((await a.status("child")).mode).toBe("auto")
+  })
+
+  test("permanent BypassCustom scopes reach the effects review and intersect across same-location instances", async () => {
+    resetSharedSecurityStateForTests()
+    const records = { parent: { directory: workspace }, child: { parentID: "parent", directory: workspace } }
+    const retained = [{ type: "user", text: "Write the named fixture outside the workspace." }]
+    const scopeText = "may write review fixtures under the outside directory"
+    const a = await startInstance(records, retained, { permanentCustom: [scopeText, "only-in-a"] })
+    await a.run({ path: path.join(outside, "permanent-custom.txt"), content: "one" })
+    expect(a.calls).toHaveLength(1)
+    expect(a.calls[0].bypass.custom).toBe(`${scopeText}\nonly-in-a`)
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      await startInstance(records, retained, { permanentCustom: [scopeText] })
+    } finally {
+      console.warn = warn
+    }
+    const status = await a.status("child")
+    expect(status.permanentCustom).toEqual([scopeText])
+    expect(status.custom).toEqual([scopeText])
+  })
+
+  test("an unseen home re-boot window does not announce an unchanged Auto mode", async () => {
+    resetSharedSecurityStateForTests()
+    const records = { parent: { directory: workspace }, child: { parentID: "parent", directory: outside } }
+    const retained = [{ type: "user", text: "Inspect synthetic fixtures." }]
+    const a = await startInstance(records, retained)
+    const b = await startInstance(records, retained, { directory: outside })
+    await a.prompt("child")
+    expect(a.notifications).toHaveLength(0)
+    await b.close()
+    expect((await a.status("child")).mode).toBe("readonly")
+    const replacement = await startInstance(records, retained, { directory: outside })
+    expect((await a.status("child")).mode).toBe("auto")
+    await replacement.prompt("child")
+    await a.prompt("child")
+    expect([...a.notifications, ...replacement.notifications]).toEqual([])
   })
 
   test("session.deleted clears shared L3 grants and repetitions", async () => {

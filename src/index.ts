@@ -923,6 +923,7 @@ const plugin: Plugin = {
     const instancePolicy: LocationSecurityPolicy = {
       defaultPerm: resolved.permission.defaultPerm,
       permanentBypass: [...resolved.bypassClassifier],
+      permanentCustom: [...resolved.bypassCustom],
       propagateBypass: resolved.bypassPropagateToSubagents,
       failPolicy: resolved.failPolicy,
       sandboxEnabled: resolved.sandbox.enabled,
@@ -1347,11 +1348,17 @@ const plugin: Plugin = {
       return active
     }
 
+    /** Permanent BypassCustom scopes (session home policy) followed by the
+     *  live session/inherited lease scopes, deduplicated. */
     function activeCustomBypass(sessionID: string, now: number = Date.now()): string[] {
-      return [...new Set([sessionID, ...bypassAncestors(sessionID)].flatMap((target) => {
+      return [...new Set([...permanentCustomBypass(sessionID), ...[sessionID, ...bypassAncestors(sessionID)].flatMap((target) => {
         const lease = bypassLeases.get(target)
         return lease && lease.expiresAt > now ? lease.custom ?? [] : []
-      }))]
+      })])]
+    }
+
+    function permanentCustomBypass(sessionID: string): readonly string[] {
+      return policyForSession(sessionID).permanentCustom ?? []
     }
 
     /** Whether this (unbound) child is still covered by a parent's pending
@@ -1428,6 +1435,8 @@ const plugin: Plugin = {
       if (command !== undefined) payload.command = command
       const custom = activeCustomBypass(sessionID, now)
       if (custom.length > 0) payload.custom = custom
+      const permanentCustom = permanentCustomBypass(sessionID)
+      if (permanentCustom.length > 0) payload.permanentCustom = [...permanentCustom]
       const expiresAt = leaseExpiryForRpc(sessionID, now)
       if (expiresAt !== undefined) payload.expiresAt = expiresAt
       void run(bypassRpc.events.emit("changed", payload)).catch(
@@ -1546,9 +1555,11 @@ const plugin: Plugin = {
      *  slot stays cleared so the two slots can never disagree). The notice
      *  channel dedups identical text, so callers can refresh freely. */
     function syncSecurityNotice(sessionID: string, now: number = Date.now()) {
-      // Once a restrictive/bypass notice is in history, returning to the
-      // default must append an explicit Auto notice, not merely clear a map.
-      const includeDefault = sessionNotices.snapshot(sessionID) !== undefined
+      // Once the model has seen a notice, returning to the default must
+      // append an explicit Auto notice, not merely clear a map. A recorded but
+      // never-shown snapshot (e.g. a home instance re-boot window) must not
+      // turn an unchanged Auto session into an announcement.
+      const includeDefault = sessionNotices.seenByModel(sessionID)
       sessionNotices.setPerm(sessionID, securityNotice(sessionID, now, includeDefault))
       sessionNotices.setBypass(sessionID, undefined)
       const currentSnapshot = securitySnapshotFor(sessionID, now)
@@ -3981,6 +3992,8 @@ const plugin: Plugin = {
             }
             const custom = activeCustomBypass(input.sessionID, now)
             if (custom.length > 0) result.custom = custom
+            const permanentCustom = permanentCustomBypass(input.sessionID)
+            if (permanentCustom.length > 0) result.permanentCustom = [...permanentCustom]
             // Same optional-presence rule as the `changed` event: a present
             // `expiresAt: undefined` fails the output schema; omit the key
             // when no live lease exists, keep `null` for a never-expiring one.

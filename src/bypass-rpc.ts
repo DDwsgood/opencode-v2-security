@@ -50,6 +50,8 @@ export const BypassRpc = {
           temporary: { type: "array", items: { type: "string" } },
           permanent: { type: "array", items: { type: "string" } },
           custom: { type: "array", items: { type: "string" } },
+          // Config BypassCustom scopes; also present in `custom`.
+          permanentCustom: { type: "array", items: { type: "string" } },
           // Effective lease deadline (epoch ms) — the earliest live lease in
           // the session's chain. null = armed with no natural expiry
           // (timeout <= 0); absent = no live lease.
@@ -77,6 +79,8 @@ export const BypassRpc = {
           temporary: { type: "array", items: { type: "string" } },
           permanent: { type: "array", items: { type: "string" } },
           custom: { type: "array", items: { type: "string" } },
+          // Config BypassCustom scopes; also present in `custom`.
+          permanentCustom: { type: "array", items: { type: "string" } },
           // Effective lease deadline (epoch ms); null = no natural expiry;
           // absent = no live lease.
           expiresAt: { type: ["number", "null"] },
@@ -119,6 +123,8 @@ export type BypassChangedData = {
   readonly permanent: readonly string[]
   /** Verbatim user scopes; omitted when none. Never copy these into diagnostic logs. */
   readonly custom?: readonly string[]
+  /** Permanent config scopes (BypassCustom), a subset of `custom`. */
+  readonly permanentCustom?: readonly string[]
   /** Effective lease deadline (epoch ms). null = armed with no natural
    * expiry (timeout <= 0); absent = no live lease. Fixed: activity never
    * pushes it later. */
@@ -149,6 +155,8 @@ export type BypassStatusData = {
   readonly temporary: readonly string[]
   readonly permanent: readonly string[]
   readonly custom?: readonly string[]
+  /** Permanent config scopes (BypassCustom), a subset of `custom`. */
+  readonly permanentCustom?: readonly string[]
   /** See BypassChangedData.expiresAt. */
   readonly expiresAt?: number | null
 }

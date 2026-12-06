@@ -21,6 +21,14 @@ describe("config: BYPASS_CATEGORIES + BypassClassifier validation", () => {
     expect(() => resolvePluginConfig({ BypassClassifier: ["*"] as never })).toThrow(/session-only/)
   })
 
+  test("BypassCustom keeps verbatim scopes, deduplicates, and warns on empty entries", () => {
+    expect(resolvePluginConfig({}).bypassCustom).toEqual([])
+    const resolved = resolvePluginConfig({ BypassCustom: ["may delete /w/out", "may delete /w/out", "  ", 3 as never] })
+    expect(resolved.bypassCustom).toEqual(["may delete /w/out"])
+    expect(resolved.bypassWarnings.filter((warning) => warning.includes("BypassCustom"))).toHaveLength(2)
+    expect(() => resolvePluginConfig({ BypassCustom: "may delete" as never })).toThrow(/BypassCustom must be an array/)
+  })
+
   test("new categories are accepted as permanent config entries", () => {
     const resolved = resolvePluginConfig({ BypassClassifier: ["sandbox", "slow"] })
     expect(resolved.bypassClassifier.has("sandbox")).toBe(true)

@@ -144,6 +144,9 @@ export type BashClassifierOptions = {
   trustedCommands?: string[]
   /** Permanently armed escape-hatch categories (all sessions, all clients). */
   BypassClassifier?: Array<BypassCategory | keyof typeof LEGACY_CATEGORY_ALIASES>
+  /** Permanently granted verbatim custom authorizations (the same scopes
+   * `/bypass custom <text>` adds per session), for all sessions. */
+  BypassCustom?: string[]
   /** Default lifetime for temporary per-session bypass leases, in
    * milliseconds, used when a /bypass arm carries no trailing timeout.
    * Leases expire at a fixed absolute deadline: activity never renews them.
@@ -355,11 +358,12 @@ export type ResolvedPluginConfig = {
   logReviewerTrace: boolean
   trustedCommands: readonly string[]
   bypassClassifier: ReadonlySet<BypassCategory>
+  bypassCustom: readonly string[]
   bypassLeaseTtlMs: number
   bypassPropagateToSubagents: boolean
   permission: ResolvedPermission
   sandbox: ResolvedSandbox
-  /** Non-fatal BypassClassifier validation warnings (unknown categories). */
+  /** Non-fatal BypassClassifier/BypassCustom validation warnings. */
   bypassWarnings: readonly string[]
   /** Non-fatal dynamicReview warnings (ignored legacy fields, coerced
    * reviewer spellings). Never contain credentials. */
@@ -381,6 +385,7 @@ const ALLOWED_TOP_LEVEL = new Set([
   "logReviewerTrace",
   "trustedCommands",
   "BypassClassifier",
+  "BypassCustom",
   "bypassLeaseTtlMs",
   "bypassPropagateToSubagents",
   "permission",
@@ -814,6 +819,21 @@ function resolveBypassCategories(raw: unknown): { value: ReadonlySet<BypassCateg
       )
     }
     for (const category of expanded) value.add(category)
+  }
+  return { value, warnings }
+}
+
+function resolveBypassCustom(raw: unknown): { value: readonly string[]; warnings: string[] } {
+  if (raw === undefined) return { value: [], warnings: [] }
+  if (!Array.isArray(raw)) throw new Error("BypassCustom must be an array of strings")
+  const warnings: string[] = []
+  const value: string[] = []
+  for (const item of raw) {
+    if (typeof item !== "string" || item.trim() === "") {
+      warnings.push("BypassCustom contains a non-string or empty entry that was ignored")
+      continue
+    }
+    if (!value.includes(item)) value.push(item)
   }
   return { value, warnings }
 }
@@ -1291,6 +1311,7 @@ export function resolvePluginConfig(raw?: BashClassifierOptions): ResolvedPlugin
   }
 
   const bypass = resolveBypassCategories(source.BypassClassifier)
+  const bypassCustom = resolveBypassCustom(source.BypassCustom)
   const bypassLeaseTtlMs = resolveBypassLeaseTtlMs(source.bypassLeaseTtlMs)
   let bypassPropagateToSubagents = true
   if (source.bypassPropagateToSubagents !== undefined) {
@@ -1325,13 +1346,14 @@ export function resolvePluginConfig(raw?: BashClassifierOptions): ResolvedPlugin
     logReviewerTrace,
     trustedCommands,
     bypassClassifier: bypass.value,
+    bypassCustom: bypassCustom.value,
     bypassLeaseTtlMs,
     bypassPropagateToSubagents,
     permission,
     sandbox,
     dynamicReview,
     reviewCommand,
-    bypassWarnings: bypass.warnings,
+    bypassWarnings: [...bypass.warnings, ...bypassCustom.warnings],
     dynamicReviewWarnings: dynamic.warnings,
   }
 }

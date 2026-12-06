@@ -124,6 +124,23 @@ describe("mid-run notice delivery", () => {
     expect(readonly.messages.at(-1)?.content[0].text).toContain("[Read only]")
   })
 
+  test("a return to Auto is announced only when the model saw the earlier mode", async () => {
+    const shown = await harness()
+    await shown.command("ro")
+    expect((await shown.context()).messages.at(-1)?.content[0].text).toContain("[Read only]")
+    await shown.command("auto")
+    expect((await shown.context()).messages.at(-1)?.content[0].text).toContain("[Auto mode]")
+    await shown.prompt()
+    expect(shown.notifications.map((item) => item.text).join("\n")).toContain("[Auto mode]")
+
+    const unseen = await harness()
+    await unseen.command("ro")
+    await unseen.command("auto")
+    expect((await unseen.context()).messages).toHaveLength(1)
+    await unseen.prompt()
+    expect(unseen.notifications).toHaveLength(0)
+  })
+
   test("shared claims serialize different snapshots and release on success and failure", async () => {
     const store = createNoticeStore()
     let entered!: () => void

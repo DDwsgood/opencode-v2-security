@@ -86,14 +86,18 @@ function bypassHelpText(data: BypassChangedData): string {
   const active = data.active.length > 0 ? data.active.join(", ") : "none"
   const temporary = data.temporary.length > 0 ? data.temporary.join(", ") : "none"
   const permanent = data.permanent.length > 0 ? data.permanent.join(", ") : "none"
-  const customLines =
-    data.custom && data.custom.length > 0
-      ? data.custom.map((item, idx) => `  [${idx}] ${item}`)
-      : ["  none"]
+  // Indices address the session's own removable scopes; permanent config
+  // scopes are listed apart because /bypass -c cannot remove them.
+  const permanentCustom = data.permanentCustom ?? []
+  const sessionCustom = (data.custom ?? []).filter((item) => !permanentCustom.includes(item))
+  const customLines = [
+    ...sessionCustom.map((item, idx) => `  [${idx}] ${item}`),
+    ...permanentCustom.map((item) => `  [permanent] ${item}`),
+  ]
   return [
     `Current session: mode=${data.mode ?? "auto"} | active=${active} (temporary: ${temporary}; permanent: ${permanent})`,
     "Active custom scopes:",
-    ...customLines,
+    ...(customLines.length > 0 ? customLines : ["  none"]),
     "",
     "Commands:",
     "  /bypass <cat...> [timeout]       Toggle/arm categories (+cat arms, -cat disarms)",

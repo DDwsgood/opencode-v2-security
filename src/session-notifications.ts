@@ -47,6 +47,9 @@ export interface SessionStateNotices {
   setBypass(sessionID: string, text: string | undefined): void
   clear(sessionID: string): void
   snapshot(sessionID: string): string | undefined
+  /** Whether the model has received any notice for this session, durably or
+   *  in a transient request context. Unseen intermediate snapshots do not count. */
+  seenByModel(sessionID: string): boolean
   /** Admit the latest undelivered notice ahead of a user prompt that is
    *  being prepared. A queued prompt is skipped: queued inbox items are
    *  promoted one per turn, so a notice queued before it would get a model
@@ -93,6 +96,9 @@ export function createSessionStateNotices(
     setPerm: set("perm"),
     setBypass: set("bypass"),
     snapshot,
+    seenByModel(sessionID) {
+      return delivered.has(sessionID) || modelSnapshots.has(sessionID)
+    },
     clear(sessionID) {
       states.delete(sessionID)
       delivered.delete(sessionID)

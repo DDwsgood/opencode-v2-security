@@ -64,6 +64,8 @@ export interface SharedStateEvent {
 export interface LocationSecurityPolicy {
   defaultPerm: Perm
   permanentBypass: readonly BypassCategory[]
+  /** Verbatim BypassCustom scopes; older registered bases may lack it. */
+  permanentCustom?: readonly string[]
   propagateBypass: boolean
   failPolicy: "fail_open" | "fail_close"
   sandboxEnabled: boolean
@@ -160,7 +162,8 @@ function createSharedState(): SharedSecurityState {
     ...state,
     registerLocationPolicy(location, owner, basis, warn) {
       const normalized = { ...basis, defaultPerm: { ...basis.defaultPerm },
-        permanentBypass: [...basis.permanentBypass].sort() }
+        permanentBypass: [...basis.permanentBypass].sort(),
+        permanentCustom: [...(basis.permanentCustom ?? [])] }
       const existing = state.locationPolicies.get(location)
       if (!existing) {
         state.locationPolicies.set(location, { basis: normalized, owners: new Set([owner]) })
@@ -173,6 +176,7 @@ function createSharedState(): SharedSecurityState {
           existing.basis = {
             defaultPerm: permIntersect(existing.basis.defaultPerm, normalized.defaultPerm),
             permanentBypass: existing.basis.permanentBypass.filter((category) => normalized.permanentBypass.includes(category)),
+            permanentCustom: (existing.basis.permanentCustom ?? []).filter((scope) => normalized.permanentCustom.includes(scope)),
             propagateBypass: existing.basis.propagateBypass && normalized.propagateBypass,
             failPolicy: existing.basis.failPolicy === "fail_close" || normalized.failPolicy === "fail_close" ? "fail_close" : "fail_open",
             sandboxEnabled: existing.basis.sandboxEnabled || normalized.sandboxEnabled,
@@ -199,7 +203,7 @@ function createSharedState(): SharedSecurityState {
       // A missing/reloading home instance is not authority to widen. Preserve
       // a known read restriction, prohibit writes and inherited bypass.
       return { defaultPerm: { r: entry?.basis.defaultPerm.r ?? true, w: false, x: true },
-        permanentBypass: [], propagateBypass: false, failPolicy: "fail_close",
+        permanentBypass: [], permanentCustom: [], propagateBypass: false, failPolicy: "fail_close",
         sandboxEnabled: true, sandboxFull: false }
     },
     subscribe(listener: SharedStateListener) {

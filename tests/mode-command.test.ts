@@ -36,7 +36,7 @@ afterAll(async () => {
 
 type Hook = (event: any) => Effect.Effect<void, unknown>
 
-async function harness(options: { bypassLeaseTtlMs?: number } = {}) {
+async function harness(options: { bypassLeaseTtlMs?: number; BypassCustom?: string[] } = {}) {
   // Security state is shared process-wide between plugin instances; each
   // simulated instance here must start from a clean registry.
   resetSharedSecurityStateForTests()
@@ -99,6 +99,7 @@ async function harness(options: { bypassLeaseTtlMs?: number } = {}) {
       sandbox: { enabled: false },
       slowCommands: false,
       bypassLeaseTtlMs: options.bypassLeaseTtlMs ?? 60_000,
+      ...(options.BypassCustom ? { BypassCustom: options.BypassCustom } : {}),
     },
     tool: {
       hook: (name: string, callback: Hook) => Effect.sync(() => { hooks.set(`tool.${name}`, callback) }),
@@ -529,6 +530,30 @@ describe("security mode commands", () => {
     const afterSubstring = await host.status()
     expect(afterSubstring.custom).toBeUndefined()
     expect(afterSubstring.active).toContain("filesystem")
+  })
+
+  test("permanent BypassCustom scopes apply to every session and survive /bypass off and -c", async () => {
+    const permanent = "may rewrite generated fixtures under /workspace/out"
+    const host = await harness({ BypassCustom: [permanent] })
+    for (const sessionID of ["parent", "orphan"]) {
+      const status = await host.status(sessionID)
+      expect(status.custom).toEqual([permanent])
+      expect(status.permanentCustom).toEqual([permanent])
+      expect("expiresAt" in status).toBe(false)
+    }
+    const notice = await host.notice("orphan")
+    expect(notice).toContain("custom bypassing on")
+    expect(notice).toContain(permanent)
+
+    await host.command("bypass", "c session-only scope")
+    expect((await host.status()).custom).toEqual([permanent, "session-only scope"])
+    await host.command("bypass", "-c")
+    expect((await host.status()).custom).toEqual([permanent])
+    await host.command("bypass", "-c generated")
+    await host.command("bypass", "off")
+    const after = await host.status()
+    expect(after.custom).toEqual([permanent])
+    expect(after.permanentCustom).toEqual([permanent])
   })
 
   test("/bypass help emits a help event without mutating state, and invalid /bypass input returns concise error with /bypass help hint", async () => {
